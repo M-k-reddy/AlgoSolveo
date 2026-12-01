@@ -78,17 +78,13 @@ begin
   is_paid := prof.plan in ('pro', 'pass')
              and (prof.plan_expires_at is null or prof.plan_expires_at > now());
 
-  if not is_paid and prof.hints_today >= p_free_limit then
-    return query select false, 'free'::text, 0;
-    return;
-  end if;
-
+  -- Hints are unlimited for everyone (limit removed 2026-12-01). Counter kept for stats only.
   update public.profiles set hints_today = hints_today + 1 where id = p_user;
 
   return query select
     true,
     case when is_paid then prof.plan else 'free' end,
-    case when is_paid then -1 else p_free_limit - prof.hints_today - 1 end;
+    -1;
 end;
 $$;
 

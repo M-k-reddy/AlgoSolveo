@@ -2476,7 +2476,7 @@ async function refreshAccountUI() {
   document.getElementById("account-email").textContent = s.user?.email || "";
   try {
     const p = await Auth.getProfile();
-    const planName = { free: "Free (5 hints/day)", pro: "Pro", pass: "Placement Season Pass" }[p?.plan] || "Free (5 hints/day)";
+    const planName = { free: "Free (unlimited hints)", pro: "Pro", pass: "Placement Season Pass" }[p?.plan] || "Free (unlimited hints)";
     document.getElementById("account-plan").textContent = `Plan: ${planName}`;
   } catch (e) {
     console.warn(e);

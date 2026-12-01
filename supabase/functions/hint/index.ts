@@ -9,7 +9,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
-const FREE_DAILY_HINTS = 5;
+const FREE_DAILY_HINTS = 5; // unused: limit removed in consume_hint (2026-12-01)
 const OLLAMA_MODEL = Deno.env.get("OLLAMA_MODEL") ?? "gpt-oss:20b";
 const GROQ_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"];
 const MAX_MESSAGES = 40;
@@ -73,7 +73,7 @@ Deno.serve(async (req) => {
   let lastError = "AI request failed";
   const ollamaKey = Deno.env.get("OLLAMA_API_KEY");
   if (ollamaKey) {
-    for (let attempt = 0; attempt < 2; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       const res = await fetch("https://ollama.com/api/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${ollamaKey}` },
@@ -92,25 +92,8 @@ Deno.serve(async (req) => {
     }
   }
 
-  // 5. Optional fallback: Groq
-  const groqKey = Deno.env.get("GROQ_API_KEY");
-  if (groqKey) {
-    for (const m of GROQ_MODELS) {
-      const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${groqKey}` },
-        body: JSON.stringify({ model: m, messages, temperature: 0.7, max_tokens: 4096, stream: false }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        const text = data.choices?.[0]?.message?.content;
-        if (text) return json({ text, model: m, plan: quota.plan, hints_left: quota.hints_left });
-      } else {
-        lastError = (await res.text()).slice(0, 300);
-      }
-    }
-  }
-
-  if (!ollamaKey && !groqKey) lastError = "Server is missing OLLAMA_API_KEY";
+  // Groq fallback removed 2026-12-01: all modes use Ollama only.
+  if (!ollamaKey) lastError = "Server is missing OLLAMA_API_KEY";
+  else lastError = "Ollama error: " + lastError;
   return json({ error: lastError }, 502);
 });
