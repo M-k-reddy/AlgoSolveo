@@ -69,8 +69,28 @@ Deno.serve(async (req) => {
     }, 402);
   }
 
-  // 4. Call Ollama Cloud with the server-side key
+  // 4. Gemini first (free tier). Model list tried in order.
   let lastError = "AI request failed";
+  const geminiKey = Deno.env.get("GEMINI_API_KEY");
+  if (geminiKey) {
+    const gModels = [Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"];
+    for (const gm of gModels) {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${geminiKey}` },
+        body: JSON.stringify({ model: gm, messages, temperature: 0.7 }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        const text = data.choices?.[0]?.message?.content;
+        if (text) return json({ text, model: gm, plan: quota.plan, hints_left: quota.hints_left });
+      } else {
+        lastError = "Gemini error: " + (await res.text()).slice(0, 300);
+      }
+    }
+  }
+
+  // 5. Ollama Cloud fallback (needs paid credits)
   const ollamaKey = Deno.env.get("OLLAMA_API_KEY");
   if (ollamaKey) {
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -93,7 +113,6 @@ Deno.serve(async (req) => {
   }
 
   // Groq fallback removed 2026-12-01: all modes use Ollama only.
-  if (!ollamaKey) lastError = "Server is missing OLLAMA_API_KEY";
-  else lastError = "Ollama error: " + lastError;
+  if (!geminiKey && !ollamaKey) lastError = "Server is missing GEMINI_API_KEY";
   return json({ error: lastError }, 502);
 });

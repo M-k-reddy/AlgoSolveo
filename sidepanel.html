@@ -130,6 +130,7 @@
             <option value="groq">Groq (Your own key)</option>
             <option value="ollama">Ollama (Local LLM)</option>
             <option value="openai">OpenAI (ChatGPT)</option>
+            <option value="gemini">Google Gemini (Your own key, free tier)</option>
           </select>
         </div>
 
@@ -177,6 +178,25 @@
           </div>
         </div>
 
+        <div id="gemini-group" class="provider-specific hidden">
+          <div class="settings-group">
+            <label for="gemini-key-input">Gemini API Key</label>
+            <div class="api-key-container">
+              <input type="password" id="gemini-key-input" placeholder="AIza...">
+              <button id="test-gemini-btn" class="secondary-btn compact-btn">Test</button>
+            </div>
+            <span id="gemini-status" class="help-text">Free key at aistudio.google.com/apikey. Test loads your available models.</span>
+          </div>
+          <div class="settings-group">
+            <label for="gemini-model-select">Gemini Model</label>
+            <select id="gemini-model-select">
+              <option value="gemini-2.5-flash">Gemini 2.5 Flash (Recommended)</option>
+              <option value="gemini-2.5-flash-lite">Gemini 2.5 Flash Lite (Fastest)</option>
+              <option value="gemini-2.5-pro">Gemini 2.5 Pro (Smartest)</option>
+              <option value="gemini-flash-latest">Gemini Flash Latest</option>
+            </select>
+          </div>
+        </div>
         <div id="openai-group" class="provider-specific hidden">
           <div class="settings-group">
             <label for="openai-key-input">OpenAI API Key</label>

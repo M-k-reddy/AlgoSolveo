@@ -19,6 +19,8 @@ let state = {
   ollamaModel: "gpt-oss:20b",
   openaiKey: "",
   openaiModel: "gpt-4o-mini",
+  geminiKey: "",
+  geminiModel: "gemini-2.5-flash",
   activeGroqModels: [] // Cache for active Groq models fetched dynamically
 };
 
@@ -62,6 +64,9 @@ const autoSyncCodeCheckbox = document.getElementById("auto-sync-code");
 const groqGroup = document.getElementById("groq-group");
 const ollamaGroup = document.getElementById("ollama-group");
 const openaiGroup = document.getElementById("openai-group");
+const geminiGroup = document.getElementById("gemini-group");
+const geminiKeyInput = document.getElementById("gemini-key-input");
+const geminiModelSelect = document.getElementById("gemini-model-select");
 
 const groqKeyInput = document.getElementById("groq-key-input");
 const groqModelSelect = document.getElementById("groq-model-select");
@@ -106,7 +111,7 @@ async function loadSettings() {
       [
         "preferredLanguage", "tutorStyle", "interviewerPersonality", "autoSyncCode", 
         "chatHistory", "provider", "groqKey", "groqModel", 
-        "ollamaUrl", "ollamaKey", "ollamaModel", "openaiKey", "openaiModel", "sessions",
+        "ollamaUrl", "ollamaKey", "ollamaModel", "openaiKey", "openaiModel", "geminiKey", "geminiModel", "sessions",
         "hasSelectedLanguage", "solvedProblems"
       ],
       (result) => {
@@ -121,7 +126,7 @@ async function loadSettings() {
         
         state.provider = result.provider || "algosolveo";
         // Migrate old provider values to groq
-        if (state.provider === "chrome-ai" || state.provider === "gemini") {
+        if (state.provider === "chrome-ai") {
           state.provider = "groq";
         }
         state.groqKey = result.groqKey || "";
@@ -131,6 +136,8 @@ async function loadSettings() {
         state.ollamaModel = result.ollamaModel || "gpt-oss:20b";
         state.openaiKey = result.openaiKey || "";
         state.openaiModel = result.openaiModel || "gpt-4o-mini";
+        state.geminiKey = result.geminiKey || "";
+        state.geminiModel = result.geminiModel || "gemini-2.5-flash";
         
         // Sync values to UI settings inputs
         providerSelect.value = state.provider;
@@ -158,6 +165,8 @@ async function loadSettings() {
         }
         openaiKeyInput.value = state.openaiKey;
         openaiModelSelect.value = state.openaiModel;
+        if (geminiKeyInput) geminiKeyInput.value = state.geminiKey;
+        if (geminiModelSelect) { if (![...geminiModelSelect.options].some(o => o.value === state.geminiModel)) geminiModelSelect.add(new Option(state.geminiModel, state.geminiModel)); geminiModelSelect.value = state.geminiModel; }
         
         resolve();
       }
@@ -825,6 +834,8 @@ async function saveSettingsSilent() {
   }
   state.openaiKey = openaiKeyInput.value.trim();
   state.openaiModel = openaiModelSelect.value;
+  if (geminiKeyInput) state.geminiKey = geminiKeyInput.value.trim();
+  if (geminiModelSelect) state.geminiModel = geminiModelSelect.value;
 
   return new Promise((resolve) => {
     chrome.storage.local.set({
@@ -839,7 +850,9 @@ async function saveSettingsSilent() {
       ollamaKey: state.ollamaKey,
       ollamaModel: state.ollamaModel,
       openaiKey: state.openaiKey,
-      openaiModel: state.openaiModel
+      openaiModel: state.openaiModel,
+      geminiKey: state.geminiKey,
+      geminiModel: state.geminiModel
     }, resolve);
   });
 }
@@ -860,6 +873,7 @@ function updateProviderUI() {
   if (groqGroup) groqGroup.classList.add("hidden");
   if (ollamaGroup) ollamaGroup.classList.add("hidden");
   if (openaiGroup) openaiGroup.classList.add("hidden");
+  if (geminiGroup) geminiGroup.classList.add("hidden");
   
   if (selected === "groq" && groqGroup) {
     groqGroup.classList.remove("hidden");
@@ -867,6 +881,8 @@ function updateProviderUI() {
     ollamaGroup.classList.remove("hidden");
   } else if (selected === "openai" && openaiGroup) {
     openaiGroup.classList.remove("hidden");
+  } else if (selected === "gemini" && geminiGroup) {
+    geminiGroup.classList.remove("hidden");
   }
 }
 
@@ -1006,7 +1022,7 @@ function setupEventListeners() {
   const settingsInputs = [
     providerSelect, languageSelect, tutorStyleSelect, interviewerPersonalitySelect,
     autoSyncCodeCheckbox, groqKeyInput, groqModelSelect, ollamaUrlInput,
-    ollamaKeyInput, ollamaModelSelect, ollamaModelInput, openaiKeyInput, openaiModelSelect
+    ollamaKeyInput, ollamaModelSelect, ollamaModelInput, openaiKeyInput, openaiModelSelect, geminiKeyInput, geminiModelSelect
   ];
   settingsInputs.forEach(input => {
     if (input) {
@@ -1143,6 +1159,33 @@ function setupEventListeners() {
       ollamaStatusEl.className = "help-text error-text";
     } finally {
       testOllamaBtn.disabled = false;
+    }
+  });
+
+  // Test Gemini key and load the models it can use
+  const testGeminiBtn = document.getElementById("test-gemini-btn");
+  const geminiStatusEl = document.getElementById("gemini-status");
+  if (testGeminiBtn) testGeminiBtn.addEventListener("click", async () => {
+    const key = geminiKeyInput.value.trim();
+    if (!key) { geminiStatusEl.textContent = "Please enter a key first."; geminiStatusEl.className = "help-text error-text"; return; }
+    geminiStatusEl.textContent = "Testing connection..."; geminiStatusEl.className = "help-text testing-text";
+    try {
+      const res = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": key } });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || res.status);
+      const models = (data.models || [])
+        .filter(m => (m.supportedGenerationMethods || []).includes("generateContent") && /gemini/.test(m.name) && !/(embedding|image|tts|audio|live)/.test(m.name))
+        .map(m => ({ id: m.name.replace("models/", ""), label: m.displayName || m.name }));
+      if (models.length) {
+        const cur = geminiModelSelect.value;
+        geminiModelSelect.innerHTML = "";
+        models.forEach(m => geminiModelSelect.add(new Option(m.label, m.id)));
+        geminiModelSelect.value = models.some(m => m.id === cur) ? cur : (models.find(m => m.id.includes("flash")) || models[0]).id;
+      }
+      geminiStatusEl.textContent = `✅ Valid Gemini key. ${models.length} models loaded.`; geminiStatusEl.className = "help-text success-text";
+      saveSettingsSilent();
+    } catch (e) {
+      geminiStatusEl.textContent = `❌ Connection failed: ${e.message}`; geminiStatusEl.className = "help-text error-text";
     }
   });
 
@@ -1511,6 +1554,7 @@ function triggerQuickAction(action) {
   let hasKey = true;
   if (provider === "groq" && !state.groqKey) hasKey = false;
   if (provider === "openai" && !state.openaiKey) hasKey = false;
+  if (provider === "gemini" && !state.geminiKey) hasKey = false;
 
   if (!hasKey) {
     showSystemNotification(`Please configure your ${provider.toUpperCase()} settings first!`, "warning");
@@ -1701,6 +1745,9 @@ async function sendMessage(isCustom = true) {
   } else if (state.provider === "openai" && !state.openaiKey) {
     showSystemNotification("Please configure your OpenAI API Key in Settings first!", "warning");
     configError = true;
+  } else if (state.provider === "gemini" && !state.geminiKey) {
+    showSystemNotification("Please configure your Gemini API Key in Settings first!", "warning");
+    configError = true;
   }
   if (configError) {
     settingsPanel.classList.remove("hidden");
@@ -1847,6 +1894,10 @@ async function callLLM() {
     url = "https://api.openai.com/v1/chat/completions";
     headers["Authorization"] = `Bearer ${state.openaiKey}`;
     model = state.openaiModel || "gpt-4o-mini";
+  } else if (provider === "gemini") {
+    url = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+    headers["Authorization"] = `Bearer ${state.geminiKey}`;
+    model = state.geminiModel || "gemini-2.5-flash";
   }
 
   // Format chat messages
